@@ -7,7 +7,8 @@ Features (--features):
   raw  markers passed to TabPFN as-is (coded -1/0/1)
   pca  principal components of the markers, fit on the training lines only and with the
        test lines projected onto them. All components are kept (one per training line,
-       at most), so species with more markers than TabPFN accepts still fit.
+       at most), so species with more markers than TabPFN accepts still fit. --pca-top N
+       keeps only the top N components instead.
   thin raw markers, thinned to --max-features markers evenly spaced along the genome
        (markers sorted by the chromosome and position in their names). Neighboring
        markers are highly correlated, so thinning keeps most of the information while
@@ -89,20 +90,28 @@ def main():
                     help="total features for --features thin/hybrid (TabPFN-3.5's feature limit)")
     ap.add_argument("--n-pcs", type=int, default=100,
                     help="principal components put first by --features hybrid")
+    ap.add_argument("--pca-top", type=int, default=None,
+                    help="--features pca: keep only the top N components (default: all)")
     ap.add_argument("--ignore-limits", action="store_true",
                     help="allow more features than TabPFN-3.5's 20,000 limit (ignore_pretraining_limits)")
     ap.add_argument("--n-estimators", default=None,
                     help='ensemble size: an integer, or "cover" (default: TabPFN\'s own)')
     ap.add_argument("--tag", default=None, help="model name in the output (default from options)")
+    ap.add_argument("--add-family", action="store_true",
+                    help="soybean: add the family (first 7 characters of the line ID) as one-hot "
+                         "columns given to every ensemble member")
+    ap.add_argument("--save-preds", action="store_true",
+                    help="also write each test line's prediction to results/preds/<species>_<tag>.csv")
     ap.add_argument("--folds", default=None,
                     help="alternative fold file in the CVFs layout, e.g. data/soy_family_folds.csv")
     args = ap.parse_args()
     # Imported here so comparison_holdout.py can reuse the helpers without installing tabpfn
     from tabpfn import TabPFNRegressor
 
-    args.tag = args.tag or {"raw": "TabPFN", "pca": "TabPFN_PCA", "thin": "TabPFN_thin",
+    args.tag = args.tag or {"raw": "TabPFN", "pca": f"TabPFN_PCA{args.pca_top or ''}",
+                            "thin": "TabPFN_thin",
                             "hybrid": f"TabPFN_hybrid{args.n_pcs}"}[args.features] + (
-        "_all" if args.ignore_limits else "") + (
+        "_all" if args.ignore_limits else "") + ("_fam" if args.add_family else "") + (
         "_cover" if args.n_estimators == "cover" else
         f"_n{args.n_estimators}" if args.n_estimators else "")
 
@@ -118,6 +127,11 @@ def main():
         X = X.iloc[:, thin_markers(list(X.columns), args.max_features)]
         print(f"Thinned to {X.shape[1]} markers", flush=True)
     X = X.to_numpy(dtype=np.float32)
+    if args.add_family:
+        assert args.features == "raw", "--add-family is only set up for raw markers"
+        family = pd.get_dummies(pd.Series(np.array(Y.index)).str[:7]).to_numpy(np.float32)
+        n_family = family.shape[1]
+        X = np.hstack([family, X])  # first columns, so they can be held constant
     traits = args.traits or list(Y.columns)
 
     OUT_DIR.mkdir(exist_ok=True)
@@ -125,6 +139,8 @@ def main():
     # Resume: keep finished fits and skip them
     rows = pd.read_csv(out_path).to_dict("records") if out_path.exists() else []
     done = {(r["trait"], r["rep"]) for r in rows}
+    pred_path = OUT_DIR / "preds" / f"{args.species}_{args.tag}.csv"
+    preds = pd.read_csv(pred_path).to_dict("records") if args.save_preds and pred_path.exists() else []
     pcs = {}  # PCA depends only on the split, so share it across traits
     for trait in traits:
         y = Y[trait].to_numpy()
@@ -135,7 +151,7 @@ def main():
             t0 = time.time()
             if args.features == "pca":
                 if rep not in pcs:
-                    pcs[rep] = pca_features(X, ~test)
+                    pcs[rep] = pca_features(X, ~test, args.pca_top)
                 F = pcs[rep]
             elif args.features == "hybrid":
                 if rep not in pcs:
@@ -144,7 +160,7 @@ def main():
             else:
                 F = X
             kw = {}
-            n_const = args.n_pcs if args.features == "hybrid" else 0
+            n_const = args.n_pcs if args.features == "hybrid" else n_family if args.add_family else 0
             if n_const:
                 kw["inference_config"] = {
                     "FEATURE_SUBSAMPLING_METHOD": "constant_and_balanced",
@@ -170,6 +186,11 @@ def main():
             print(f"{args.species} {trait} rep{rep} r={r:.4f} ({secs:.1f}s)", flush=True)
             # Write after every fit so a crash keeps finished results
             pd.DataFrame(rows).to_csv(out_path, index=False)
+            if args.save_preds:
+                preds += [dict(trait=trait, rep=rep, id=i, y=a, yhat=b)
+                          for i, a, b in zip(Y.index[test], y[test], yhat)]
+                pred_path.parent.mkdir(exist_ok=True)
+                pd.DataFrame(preds).to_csv(pred_path, index=False)
 
 
 if __name__ == "__main__":

@@ -19,23 +19,29 @@ if [[ "$what" == tabpfn || "$what" == all ]]; then
   python tabpfn_holdout.py soy --features raw
   python tabpfn_holdout.py spruce --features raw
   python tabpfn_holdout.py spruce --features raw --n-estimators cover
-  # Large species, main run: 100 PCs given to every member + 19,900 thinned markers
+  # Species with >20,000 markers, main run: 100 PCs given to every member + 19,900 thinned markers
   for sp in $LARGE; do
     python tabpfn_holdout.py "$sp" --features hybrid --n-pcs 100 --n-estimators cover
   done
   # Alternative inputs (Table 2 and the PCA comparison)
   for sp in soy spruce $LARGE; do python tabpfn_holdout.py "$sp" --features pca; done
+  python tabpfn_holdout.py soy --features pca --pca-top 768   # every ensemble member sees all PCs
   for sp in $LARGE; do python tabpfn_holdout.py "$sp" --features thin --n-estimators cover; done
   python tabpfn_holdout.py rice --features raw --ignore-limits --n-estimators cover
   # Soybean, held-out families
   python tabpfn_holdout.py soy --features raw $FAMILY --tag TabPFN_family
+  # Soybean population-structure analysis: save test-line predictions; then with family labels
+  python tabpfn_holdout.py soy --features raw --tag TabPFN_p --save-preds
+  python tabpfn_holdout.py soy --features raw --add-family --save-preds
 fi
 
 if [[ "$what" == comparisons || "$what" == all ]]; then
   for sp in soy spruce $LARGE; do python comparison_holdout.py "$sp" --models GBLUP RKHS; done
-  for sp in $LARGE; do python comparison_holdout.py "$sp" --models GBLUP_thin ENet_hybrid; done
-  for sp in spruce soy; do python comparison_holdout.py "$sp" --models ENet; done
+  for sp in $LARGE; do python comparison_holdout.py "$sp" --models GBLUP_thin RKHS_thin GBLUP_hybrid RKHS_hybrid ENet_hybrid; done
+  for sp in spruce soy $LARGE; do python comparison_holdout.py "$sp" --models ENet; done
   python comparison_holdout.py soy --models GBLUP RKHS ENet $FAMILY --tag _family
+  # Soybean population-structure analysis: saved predictions, and GBLUP with family as a fixed effect
+  python comparison_holdout.py soy --models GBLUP RKHS GBLUP_fam --tag _p --save-preds
 fi
 
 if [[ "$what" == rrblup || "$what" == all ]]; then
@@ -47,6 +53,8 @@ if [[ "$what" == outputs || "$what" == all ]]; then
   python compare_models.py
   python make_tables.py > /dev/null
   python make_figure1.py
+  python within_between.py --tabpfn TabPFN_p --others GBLUP_p RKHS_p > /dev/null
+  python within_between.py --tabpfn TabPFN_fam --others GBLUP_p RKHS_p GBLUP_fam_p --out within_between_fam.csv > /dev/null
   if command -v latexmk > /dev/null; then
     (cd manuscript && latexmk -pdf -interaction=nonstopmode -quiet main.tex)
   fi

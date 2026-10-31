@@ -4,7 +4,7 @@ Reads results/ (run summarize_results.py and compare_models.py first) and writes
 bodies to manuscript/tables/, which manuscript/main.tex includes with \\input:
 
   ranks.tex      median rank among 19 methods, against Azodi et al. Table S5
-  inputs.tex     mean accuracy by input for the four large species
+  inputs.tex     accuracy by model, input and trait for the four species with >20,000 markers
   families.tex   soybean held-out-family accuracy
   tableS1.tex    per-test accuracy of every model
 
@@ -60,7 +60,7 @@ def write(name, header, rows, colspec):
              " & ".join(header) + r" \\", r"\midrule"]
     lines += [" & ".join(str(c) for c in row) + r" \\" for row in rows]
     lines += [r"\bottomrule", r"\end{tabular}"]
-    (OUT / f"{name}.tex").write_text("\n".join(lines) + "\n")
+    (OUT / f"{name}.tex").write_text("\n".join(lines).replace("\u2212", "$-$") + "\n")
 
 
 def table1():
@@ -74,31 +74,48 @@ def table1():
 
 
 def table2():
+    """Four species with >20,000 markers: every model and input (rows) on every trait (columns).
+    The best value in each column is in bold (ties at three decimals all bold)."""
+    runs = [("TabPFN-3.5, PCs", "TabPFN_PCA"), ("TabPFN-3.5, thinned", "TabPFN_thin_cover"),
+            ("TabPFN-3.5, hybrid", "TabPFN_hybrid100_cover"), ("TabPFN-3.5, all", "TabPFN_all_cover"),
+            ("GBLUP, all", "GBLUP"), ("GBLUP, hybrid", "GBLUP_hybrid"), ("RKHS, all", "RKHS"),
+            ("RKHS, hybrid", "RKHS_hybrid"), ("ENet, all", "ENet"), ("ENet, hybrid", "ENet_hybrid")]
+    s5 = pd.read_csv(ROOT / "data" / "azodi2019_tableS5.csv")
+    cols = [(sp, tr) for sp in ORDER if sp in LARGE for tr in sorted(s5[s5.Species == sp].Trait.unique())]
+    vals = {(sp, tr): [mean_r(sp, run, tr) for _, run in runs] for sp, tr in cols}
     rows = []
-    for sp in LARGE:
-        enet = mean_r(sp, "ENet_hybrid")
-        star = "*" if n_undefined(sp, "ENet_hybrid") else ""
-        rows.append([NAME[sp], f"{MARKERS[sp]:,}",
-                     fmt(mean_r(sp, "TabPFN_PCA")), fmt(mean_r(sp, "TabPFN_thin_cover")),
-                     fmt(mean_r(sp, "TabPFN_hybrid100_cover")), fmt(mean_r(sp, "GBLUP")),
-                     fmt(mean_r(sp, "GBLUP_thin")), fmt(enet, star)])
-    write("inputs", ["Species", "Markers", "TabPFN: PCs", "TabPFN: thinned",
-                            "TabPFN: hybrid", "GBLUP: all", "GBLUP: thinned", "ENet: hybrid"],
-          rows, "lrrrrrrr")
+    for i, (label, run) in enumerate(runs):
+        row = [label]
+        for sp, tr in cols:
+            v = vals[(sp, tr)][i]
+            if v is None:
+                row.append("--")
+                continue
+            top = round(max(x for x in vals[(sp, tr)] if x is not None), 3)
+            c = fmt(v, "*" if n_undefined(sp, run, tr) else "")
+            row.append(rf"\textbf{{{c}}}" if round(v, 3) == top else c)
+        rows.append(row)
+    header = ["Model and input"] + [f"{NAME[sp]} {CODE[tr]}" for sp, tr in cols]
+    write("inputs", header, rows, "l" + "r" * len(cols))
 
 
 def table3():
+    """Soybean held-out families (rows: model and split design; columns: traits).
+    The best held-out-family value per trait is in bold; random splits are reference only."""
+    runs = [("GBLUP, random splits", "GBLUP"), ("GBLUP, held-out families", "GBLUP_family"),
+            ("RKHS, held-out families", "RKHS_family"), ("ENet, held-out families", "ENet_family"),
+            ("TabPFN-3.5, held-out families", "TabPFN_family")]
+    traits = ["height", "R8", "yield"]
+    tops = {tr: round(max(mean_r("soy", run, tr) for _, run in runs[1:]), 3) for tr in traits}
     rows = []
-    for tr in ["height", "R8", "yield"]:
-        star = "*" if n_undefined("soy", "ENet_family", tr) else ""
-        rows.append([tr.capitalize() if tr != "R8" else "R8",
-                     fmt(mean_r("soy", "GBLUP", tr)), fmt(mean_r("soy", "GBLUP_family", tr)),
-                     fmt(mean_r("soy", "RKHS_family", tr)),
-                     fmt(mean_r("soy", "ENet_family", tr), star),
-                     fmt(mean_r("soy", "TabPFN_family", tr))])
-    write("families", ["Trait", "GBLUP, random", "GBLUP, families",
-                              "RKHS, families", "ENet, families", "TabPFN, families"],
-          rows, "lrrrrr")
+    for i, (label, run) in enumerate(runs):
+        row = [label]
+        for tr in traits:
+            v = mean_r("soy", run, tr)
+            c = fmt(v, "*" if n_undefined("soy", run, tr) else "")
+            row.append(rf"\textbf{{{c}}}" if i > 0 and round(v, 3) == tops[tr] else c)
+        rows.append(row)
+    write("families", ["Model and design", "Height", "R8", "Yield"], rows, "lrrr")
 
 
 def table_s1():
@@ -112,14 +129,14 @@ def table_s1():
             pub = s5[(s5.Species == sp) & (s5.Trait == tr)]
             best = pub.loc[pub.r.idxmax()]
             rank = 1 + int((pub.r > tab).sum())
-            enet = mean_r(sp, "ENet_hybrid" if large else "ENet", tr)
+            red = (lambda m: fmt(mean_r(sp, m, tr))) if large else (lambda m: "--")
             rows.append([NAME[sp], tr, fmt(tab), fmt(mean_r(sp, "GBLUP", tr)),
-                         fmt(mean_r(sp, "RKHS", tr)),
-                         fmt(mean_r(sp, "GBLUP_thin", tr)) if large else "--",
-                         fmt(enet, r"$^\dagger$" if large else ""),
+                         fmt(mean_r(sp, "RKHS", tr)), fmt(mean_r(sp, "ENet", tr)),
+                         red("GBLUP_hybrid"), red("RKHS_hybrid"), red("ENet_hybrid"),
                          f"{best.r:.3f} ({best.Algorithm})", rank])
-    write("tableS1", ["Species", "Trait", "TabPFN-3.5", "GBLUP", "RKHS", "GBLUP-thin",
-                          "ENet", "Best published", "Rank of 19"], rows, "llrrrrrlr")
+    write("tableS1", ["Species", "Trait", "TabPFN-3.5", "GBLUP", "RKHS", "ENet", "GBLUP-hybrid",
+                      "RKHS-hybrid", "ENet-hybrid", "Best published", "TabPFN-3.5 rank of 19"],
+          rows, "llrrrrrrrlr")
 
 
 if __name__ == "__main__":

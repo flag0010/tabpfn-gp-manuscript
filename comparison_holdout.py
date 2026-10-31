@@ -13,7 +13,15 @@ Models (--models):
               mean squared distance between standardized marker profiles.
   GBLUP_thin  GBLUP with K built from the --max-features - --n-pcs markers that
               tabpfn_holdout.py --features hybrid keeps (the thinned subset).
-  ENet        Elastic net (l1_ratio 0.5), penalty chosen by 5-fold CV inside the training lines.
+  RKHS_thin   RKHS with the kernel built from the same thinned subset.
+  GBLUP_hybrid, RKHS_hybrid
+              GBLUP / RKHS with the kernel built from TabPFN's hybrid input: top --n-pcs PCs
+              (training lines only) + the thinned markers.
+  GBLUP_fam   GBLUP with family as a fixed effect (soybean only; family = first 7 characters of
+              the line ID), so family means and within-family effects are shrunk separately. With
+              --folds data/soy_family_folds.csv the test families are unseen, so the family effects
+              only absorb structure in training and the prediction is the marker part.
+  ENet       Elastic net (l1_ratio 0.5), penalty chosen by 5-fold CV inside the training lines.
               (Named ENet to avoid confusion with Azodi et al.'s EN5/EN11 ensembles.)
   ENet_hybrid Elastic net on TabPFN's hybrid input: top --n-pcs PCs (training lines only)
               + the thinned markers.
@@ -111,12 +119,44 @@ def reml_blup(K, y, train, test):
     return beta + g_test
 
 
+def reml_blup_fixed(K, X, y, train, test):
+    """REML fit of y = X b + g + e, g ~ N(0, Vg K), on training lines; X b + BLUP of g for test.
+
+    Same algorithm as reml_blup, with a fixed-effect design X (e.g. family indicators) in place of
+    the intercept.
+    """
+    s, U = np.linalg.eigh(K[np.ix_(train, train)])
+    s = np.maximum(s, 0)
+    Xt = X[train]
+    ys, xs = U.T @ y[train], U.T @ Xt
+    n, p = Xt.shape
+
+    def fit(log_delta):
+        d = s + np.exp(log_delta)
+        xdx = xs.T @ (xs / d[:, None])
+        beta = np.linalg.solve(xdx, xs.T @ (ys / d))
+        r = ys - xs @ beta
+        sigma2 = np.sum(r ** 2 / d) / (n - p)
+        nll = 0.5 * ((n - p) * np.log(sigma2) + np.sum(np.log(d)) + np.linalg.slogdet(xdx)[1])
+        return nll, beta, r / d
+
+    grid = np.linspace(-10, 10, 81)
+    best = grid[np.argmin([fit(g)[0] for g in grid])]
+    opt = minimize_scalar(lambda g: fit(g)[0], bounds=(best - 0.25, best + 0.25), method="bounded")
+    _, beta, w = fit(opt.x)
+    return X[test] @ beta + K[np.ix_(test, train)] @ (U @ w)
+
+
 def elastic_net(F, y, train, test, seed):
+    # Standardize every column with training-line statistics, so markers and PCs (which are
+    # on very different scales) are penalized alike
     mu = F[train].mean(axis=0)
+    sd = F[train].std(axis=0)
+    sd[sd == 0] = 1.0
     m = ElasticNetCV(l1_ratio=0.5, alphas=30, cv=5, n_jobs=-1, random_state=seed,
                      selection="random", max_iter=2000, tol=1e-3)
-    m.fit(F[train] - mu, y[train])
-    return m.predict(F[test] - mu)
+    m.fit((F[train] - mu) / sd, y[train])
+    return m.predict((F[test] - mu) / sd)
 
 
 def main():
@@ -130,6 +170,8 @@ def main():
     ap.add_argument("--folds", default=None,
                     help="alternative fold file (same layout as the CVFs file)")
     ap.add_argument("--tag", default="", help="suffix for output file names")
+    ap.add_argument("--save-preds", action="store_true",
+                    help="also write each test line's prediction to results/preds/<species>_<model><tag>.csv")
     args = ap.parse_args()
 
     X, markers, Y, cvs = load(args.species)
@@ -141,7 +183,9 @@ def main():
         out_path = OUT_DIR / f"{args.species}_{model}{args.tag}.csv"
         rows = pd.read_csv(out_path).to_dict("records") if out_path.exists() else []
         done = {(r["trait"], r["rep"]) for r in rows}
-        hyb = {}
+        pred_path = OUT_DIR / "preds" / f"{args.species}_{model}{args.tag}.csv"
+        preds = pd.read_csv(pred_path).to_dict("records") if args.save_preds and pred_path.exists() else []
+        hyb, hyb_k = {}, {}
         for trait in Y.columns:
             y = Y[trait].to_numpy(dtype=np.float64)
             for rep in range(1, args.reps + 1):
@@ -150,12 +194,28 @@ def main():
                 test = cvs[f"cv_{rep}"].to_numpy() == args.test_fold
                 train = ~test
                 t0 = time.time()
-                if model in ("GBLUP", "RKHS", "GBLUP_thin"):
+                if model in ("GBLUP", "RKHS", "GBLUP_thin", "RKHS_thin"):
                     if model not in kernels:
                         kernels[model] = {"GBLUP": lambda: grm(X),
                                           "RKHS": lambda: gaussian_kernel(X),
-                                          "GBLUP_thin": lambda: grm(X[:, thin])}[model]()
+                                          "GBLUP_thin": lambda: grm(X[:, thin]),
+                                          "RKHS_thin": lambda: gaussian_kernel(X[:, thin])}[model]()
                     yhat = reml_blup(kernels[model], y, train, test)
+                elif model in ("GBLUP_hybrid", "RKHS_hybrid"):
+                    if rep not in hyb_k:
+                        F = np.hstack([pca_features(X, train, args.n_pcs), X[:, thin]])
+                        hyb_k[rep] = grm(F) if model == "GBLUP_hybrid" else gaussian_kernel(F)
+                    yhat = reml_blup(hyb_k[rep], y, train, test)
+                elif model == "GBLUP_fam":
+                    # Soybean only: family (first 7 characters of the line ID) as a fixed effect
+                    if "GBLUP" not in kernels:
+                        kernels["GBLUP"] = grm(X)
+                    fam = pd.get_dummies(pd.Series(np.array(Y.index)).str[:7]).to_numpy(float)
+                    # Keep only families present in training. With held-out families the test
+                    # lines then get no family effect (a constant, which does not change r), so
+                    # the prediction is the marker part, fit with family structure absorbed.
+                    fam = fam[:, fam[train].sum(axis=0) > 0]
+                    yhat = reml_blup_fixed(kernels["GBLUP"], fam, y, train, test)
                 elif model == "ENet":
                     yhat = elastic_net(X, y, train, test, rep)
                 elif model == "ENet_hybrid":
@@ -170,6 +230,11 @@ def main():
                                  n_train=int(train.sum()), n_test=int(test.sum()), r=r, seconds=secs))
                 print(f"{args.species} {model} {trait} rep{rep} r={r:.4f} ({secs:.1f}s)", flush=True)
                 pd.DataFrame(rows).to_csv(out_path, index=False)
+                if args.save_preds:
+                    preds += [dict(trait=trait, rep=rep, id=i, y=a, yhat=b)
+                              for i, a, b in zip(np.array(Y.index)[test], y[test], yhat)]
+                    pred_path.parent.mkdir(exist_ok=True)
+                    pd.DataFrame(preds).to_csv(pred_path, index=False)
 
 
 if __name__ == "__main__":

@@ -12,8 +12,12 @@ fits is reported in `undefined_fits`.
 Writes:
   results/paired_comparison.csv  every species x trait x comparison model, for the random
                                  splits and (soybean) the held-out-family splits
-  results/paired_best.csv        per test, TabPFN vs the most accurate of GBLUP, RKHS and
-                                 GBLUP-thin (the data behind Figure 1)
+  results/paired_best.csv        per test, TabPFN vs the most accurate comparison model on
+                                 any input: GBLUP, RKHS and ENet on all markers, and GBLUP,
+                                 RKHS and ENet on reduced inputs (the data behind Figure 1)
+  results/paired_matched.csv     species with >20,000 markers only: TabPFN vs the most accurate
+                                 comparison model given the same reduced input (GBLUP-thin,
+                                 RKHS-thin, ENet-hybrid)
 
 Usage: python compare_models.py
 """
@@ -29,8 +33,9 @@ SPECIES = ["soy", "spruce", "switchgrass", "sorghum", "maize", "rice"]
 TRAITS = {"HT": "height", "R8": "R8", "YLD": "yield", "DBH": "DBH", "DE": "wood density",
           "FT": "flowering time", "MO": "grain moisture", "ST": "standability",
           "AN": "anthesis date"}
-MODELS = ["GBLUP", "RKHS", "ENet", "GBLUP_thin", "ENet_hybrid"]
-FIGURE1_MODELS = ["GBLUP", "RKHS", "GBLUP_thin"]
+MODELS = ["GBLUP", "RKHS", "ENet", "GBLUP_hybrid", "RKHS_hybrid", "ENet_hybrid"]
+FIGURE1_MODELS = MODELS  # "who wins": every comparison model, every input
+MATCHED_MODELS = ["GBLUP_hybrid", "RKHS_hybrid", "ENet_hybrid"]  # same reduced input as TabPFN
 TEST_TRAIN_RATIO = 0.25  # 80/20 splits
 
 
@@ -38,7 +43,7 @@ def main_run(species):
     """Main TabPFN run per species: every input column seen by at least one ensemble member.
 
     Soybean's 4,234 markers fit within the default 8 members; spruce's 6,930 need 10
-    ("cover"); the four large species use 100 PCs + 19,900 thinned markers.
+    ("cover"); the four species with >20,000 markers use 100 PCs + 19,900 thinned markers.
     """
     return {"soy": "TabPFN", "spruce": "TabPFN_cover"}.get(species, "TabPFN_hybrid100_cover")
 
@@ -99,13 +104,22 @@ def main():
     best = best.sort_values(["species", "trait"])
     best.to_csv(R / "paired_best.csv", index=False)
 
+    mat = df[(df.design == "random") & df.model.isin(MATCHED_MODELS)]
+    matched = mat.loc[mat.groupby(["species", "trait"]).model_r.idxmax()].copy()
+    matched["species"] = pd.Categorical(matched.species, SPECIES, ordered=True)
+    matched = matched.sort_values(["species", "trait"])
+    matched.to_csv(R / "paired_matched.csv", index=False)
+
     with pd.option_context("display.width", 200, "display.max_columns", 20):
         cols = ["species", "trait", "model", "tabpfn_r", "model_r", "diff", "ci_low",
                 "ci_high", "tabpfn_wins"]
-        print("TabPFN vs the best of GBLUP, RKHS and GBLUP-thin (Figure 1):")
-        print(best[cols].round(3).to_string(index=False))
-        print(f"\nAhead on {(best['diff'] > 0).sum()} of {len(best)}; interval above zero on "
-              f"{(best.ci_low > 0).sum()}, below zero on {(best.ci_high < 0).sum()}")
+        for title, tab in [("TabPFN vs the best comparison model on any input (Figure 1):", best),
+                           ("TabPFN vs the best comparison model on the same reduced input:",
+                            matched)]:
+            print(title)
+            print(tab[cols].round(3).to_string(index=False))
+            print(f"\nAhead on {(tab['diff'] > 0).sum()} of {len(tab)}; interval above zero on "
+                  f"{(tab.ci_low > 0).sum()}, below zero on {(tab.ci_high < 0).sum()}\n")
         fam = df[df.design == "family"]
         if len(fam):
             print("\nHeld-out soybean families:")
