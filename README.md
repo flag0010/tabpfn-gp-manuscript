@@ -104,8 +104,7 @@ draft and revise the manuscript; ChatGPT (OpenAI) reviewed a draft. See the manu
 
 Code: MIT (see [`LICENSE`](LICENSE)). Data: Azodi et al. (2019), CC0, from Dryad
 (doi:10.5061/dryad.xksn02vb9). The TabPFN-3.5 model weights are not included; Prior Labs
-licenses them separately for non-commercial use, and commercial use requires a separate license
-agreement with Prior Labs.
+licenses them separately.
 
 ## Citation
 
