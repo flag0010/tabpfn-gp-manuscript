@@ -100,20 +100,21 @@ def table2():
 
 
 def table3():
-    """Soybean held-out families (rows: model and split design; columns: traits).
-    The best held-out-family value per trait is in bold; random splits are reference only."""
-    runs = [("GBLUP, random splits", "GBLUP"), ("GBLUP, held-out families", "GBLUP_family"),
-            ("RKHS, held-out families", "RKHS_family"), ("ENet, held-out families", "ENet_family"),
-            ("TabPFN-3.5, held-out families", "TabPFN_family")]
+    """Soybean random splits and held-out families (rows: model and split design; columns: traits).
+    The best value per trait within each design is in bold."""
+    models = [("GBLUP", "GBLUP"), ("RKHS", "RKHS"), ("ENet", "ENet"), ("TabPFN-3.5", "TabPFN")]
+    designs = [("random splits", ""), ("held-out families", "_family")]
+    runs = [(f"{name}, {d}", run + suffix, suffix) for name, run in models for d, suffix in designs]
     traits = ["height", "R8", "yield"]
-    tops = {tr: round(max(mean_r("soy", run, tr) for _, run in runs[1:]), 3) for tr in traits}
+    tops = {(tr, s): round(max(mean_r("soy", run, tr) for _, run, s2 in runs if s2 == s), 3)
+            for tr in traits for _, s in designs}
     rows = []
-    for i, (label, run) in enumerate(runs):
+    for label, run, suffix in runs:
         row = [label]
         for tr in traits:
             v = mean_r("soy", run, tr)
             c = fmt(v, "*" if n_undefined("soy", run, tr) else "")
-            row.append(rf"\textbf{{{c}}}" if i > 0 and round(v, 3) == tops[tr] else c)
+            row.append(rf"\textbf{{{c}}}" if round(v, 3) == tops[(tr, suffix)] else c)
         rows.append(row)
     write("families", ["Model and design", "Height", "R8", "Yield"], rows, "lrrr")
 

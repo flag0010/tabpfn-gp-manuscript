@@ -1,8 +1,8 @@
 # Is the Bitter Lesson coming to genomic prediction?
 
 Code, data and results for the manuscript *Is the Bitter Lesson coming to genomic prediction? An
-untuned tabular foundation model matches or beats specialized methods* (Lex Flagel,
-St. Paul, MN, USA). The manuscript is in [`manuscript/`](manuscript/): LaTeX source (`main.tex`) and the
+untuned tabular foundation model matches or beats specialized methods* (Lex Flagel;
+Gencove Inc. and University of Minnesota). The manuscript is in [`manuscript/`](manuscript/): LaTeX source (`main.tex`) and the
 built PDF (`main.pdf`).
 
 We give TabPFN-3.5, a general-purpose pretrained tabular model, the marker matrix directly,
