@@ -2,8 +2,9 @@
 # Reproduce every result, table and figure in the manuscript.
 # Each fitting script saves after every fit and skips finished fits, so rerunning resumes.
 #
-# Usage: ./run_all.sh [tabpfn|comparisons|rrblup|outputs|all]   (default: outputs)
+# Usage: ./run_all.sh [tabpfn|tabpfn4|comparisons|rrblup|outputs|all]   (default: outputs)
 #   tabpfn       TabPFN-3.5 fits (needs a GPU and a Prior Labs account)
+#   tabpfn4      TabPFN-4 fits through the Prior Labs API (needs tabpfn-client and an account)
 #   comparisons  GBLUP, RKHS and elastic net fits (CPU only)
 #   rrblup       rrBLUP check in R on soybean and spruce
 #   outputs      tables, Figure 1 and the PDF from the saved results (no fitting)
@@ -42,6 +43,12 @@ if [[ "$what" == comparisons || "$what" == all ]]; then
   python comparison_holdout.py soy --models GBLUP RKHS ENet $FAMILY --tag _family
   # Soybean population-structure analysis: saved predictions, and GBLUP with family as a fixed effect
   python comparison_holdout.py soy --models GBLUP RKHS GBLUP_fam --tag _p --save-preds
+fi
+
+if [[ "$what" == tabpfn4 || "$what" == all ]]; then
+  python tabpfn4_holdout.py soy
+  python tabpfn4_holdout.py soy $FAMILY --tag TabPFN4_family
+  python tabpfn4_holdout.py spruce
 fi
 
 if [[ "$what" == rrblup || "$what" == all ]]; then

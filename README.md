@@ -32,6 +32,10 @@ manuscript.
 - **Against the 18 published methods**, TabPFN-3.5 had the best median rank and ranked first
   on 11 of 18 traits (`results/method_ranks.csv`). Published means come from different random
   splits, so the manuscript treats this ranking as descriptive.
+- **TabPFN-4** (Prior Labs' hosted API, untuned) improved on TabPFN-3.5 for all three soybean
+  traits (+0.014 to +0.039) and for spruce wood density (+0.039). It was on par for the other
+  two spruce traits and, with whole soybean families held out, on par with GBLUP and RKHS
+  (`python compare_tabpfn4.py soy`, `... soy family`, `... spruce`).
 
 ## Repository layout
 
@@ -40,6 +44,7 @@ manuscript.
 | `data/` | Azodi et al. (2019) data: a checksum-verified mirror (`mirror/`), Table S5 of that paper, and the soybean held-out-family folds (`soy_family_folds.csv`, written by `make_family_folds.py`). See [`data/README.md`](data/README.md). |
 | `tabpfn_holdout.py` | TabPFN-3.5 fits on 10 replicate 80/20 holdouts (raw, PCA, thinned or hybrid input). |
 | `comparison_holdout.py` | GBLUP, RKHS, GBLUP-thin, GBLUP with soybean family as a fixed effect, and elastic-net fits on the same holdouts (CPU only). |
+| `tabpfn4_holdout.py`, `compare_tabpfn4.py` | TabPFN-4 through the Prior Labs API (soybean and spruce raw markers) and its comparison with TabPFN-3.5, GBLUP, RKHS and ENet. |
 | `rrblup_holdout.R` | rrBLUP in R, used to check that `comparison_holdout.py`'s GBLUP reproduces `rrBLUP::kin.blup`. |
 | `summarize_results.py` | Ranks TabPFN among the 18 published methods. |
 | `compare_models.py` | Paired comparisons of TabPFN with each comparison model, with corrected resampled t intervals. |
@@ -56,7 +61,8 @@ markers), `TabPFN_PCA` (all principal components), `TabPFN_PCA768` (soybean, top
 effect), `rrBLUP` (`_thin`: the 19,900 thinned markers; `_hybrid`: TabPFN's hybrid input). A
 `_family` suffix marks the soybean held-out-family splits. `TabPFN_p`, `GBLUP_p`, `RKHS_p` and
 `GBLUP_fam_p` are soybean reruns that also saved test-line predictions, and `TabPFN_fam` is
-TabPFN-3.5 on raw markers plus one-hot family labels given to every ensemble member. A blank
+TabPFN-3.5 on raw markers plus one-hot family labels given to every ensemble member.
+`TabPFN4` and `TabPFN4_family` are TabPFN-4 (API model `v4_default`) on raw markers. A blank
 `r` means the model predicted a constant (an elastic net that kept no markers); the analysis
 counts it as r = 0.
 
@@ -84,6 +90,7 @@ without it.
 ```
 ./run_all.sh comparisons   # CPU only; about 4 hours on a laptop, most of it elastic net
 ./run_all.sh tabpfn        # needs a GPU and a Prior Labs account; about 22-93 s per fit
+./run_all.sh tabpfn4       # TabPFN-4 through the Prior Labs API (pip install tabpfn-client)
 ./run_all.sh rrblup        # optional check in R (package rrBLUP)
 ./run_all.sh outputs
 ```
