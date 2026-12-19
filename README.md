@@ -115,6 +115,6 @@ licenses them separately.
 
 ## Citation
 
-If you use this work, please cite the manuscript (preprint link to be added) and
+If you use this work, please cite the manuscript (https://www.biorxiv.org/content/10.64898/2026.11.03.764067v2) and
 Azodi CB et al. (2019), Benchmarking parametric and machine learning models for genomic
 prediction of complex traits, *G3* 9(11):3691–3702, doi:10.1534/g3.119.400498.
