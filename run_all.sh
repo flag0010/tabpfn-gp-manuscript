@@ -2,10 +2,11 @@
 # Reproduce every result, table and figure in the manuscript.
 # Each fitting script saves after every fit and skips finished fits, so rerunning resumes.
 #
-# Usage: ./run_all.sh [tabpfn|tabpfn4|comparisons|rrblup|outputs|all]   (default: outputs)
+# Usage: ./run_all.sh [tabpfn|tabpfn4|comparisons|gpfn|rrblup|outputs|all]   (default: outputs)
 #   tabpfn       TabPFN-3.5 fits (needs a GPU and a Prior Labs account)
 #   tabpfn4      TabPFN-4 fits through the Prior Labs API (needs tabpfn-client and an account)
 #   comparisons  GBLUP, RKHS and elastic net fits (CPU only)
+#   gpfn         GPFN fits in its Docker image (CPU; needs Docker)
 #   rrblup       rrBLUP check in R on soybean and spruce
 #   outputs      tables, Figure 1 and the PDF from the saved results (no fitting)
 #   all          everything above
@@ -45,6 +46,10 @@ if [[ "$what" == comparisons || "$what" == all ]]; then
   python comparison_holdout.py soy --models GBLUP RKHS GBLUP_fam --tag _p --save-preds
 fi
 
+if [[ "$what" == gpfn || "$what" == all ]]; then
+  ./gpfn.sh
+fi
+
 if [[ "$what" == tabpfn4 || "$what" == all ]]; then
   python tabpfn4_holdout.py soy
   python tabpfn4_holdout.py soy $FAMILY --tag TabPFN4_family
@@ -61,6 +66,7 @@ if [[ "$what" == outputs || "$what" == all ]]; then
   python make_tables.py > /dev/null
   python make_figure1.py
   python within_between.py --tabpfn TabPFN_p --others GBLUP_p RKHS_p > /dev/null
+  python within_between.py --tabpfn TabPFN_p --others GPFN GPFN_nam --out within_between_gpfn.csv > /dev/null
   python within_between.py --tabpfn TabPFN_fam --others GBLUP_p RKHS_p GBLUP_fam_p --out within_between_fam.csv > /dev/null
   if command -v latexmk > /dev/null; then
     (cd manuscript && latexmk -pdf -interaction=nonstopmode -quiet main.tex)

@@ -13,8 +13,8 @@ Writes:
   results/paired_comparison.csv  every species x trait x comparison model, for the random
                                  splits and (soybean) the held-out-family splits
   results/paired_best.csv        per test, TabPFN vs the most accurate comparison model on
-                                 any input: GBLUP, RKHS and ENet on all markers, and GBLUP,
-                                 RKHS and ENet on reduced inputs (the data behind Figure 1)
+                                 any input: GBLUP, RKHS and ENet on all markers and on reduced
+                                 inputs, and GPFN (the data behind Figure 1)
   results/paired_matched.csv     species with >20,000 markers only: TabPFN vs the most accurate
                                  comparison model given the same reduced input (GBLUP-thin,
                                  RKHS-thin, ENet-hybrid)
@@ -33,7 +33,7 @@ SPECIES = ["soy", "spruce", "switchgrass", "sorghum", "maize", "rice"]
 TRAITS = {"HT": "height", "R8": "R8", "YLD": "yield", "DBH": "DBH", "DE": "wood density",
           "FT": "flowering time", "MO": "grain moisture", "ST": "standability",
           "AN": "anthesis date"}
-MODELS = ["GBLUP", "RKHS", "ENet", "GBLUP_hybrid", "RKHS_hybrid", "ENet_hybrid"]
+MODELS = ["GBLUP", "RKHS", "ENet", "GPFN", "GPFN_nam", "GBLUP_hybrid", "RKHS_hybrid", "ENet_hybrid"]
 FIGURE1_MODELS = MODELS  # "who wins": every comparison model, every input
 MATCHED_MODELS = ["GBLUP_hybrid", "RKHS_hybrid", "ENet_hybrid"]  # same reduced input as TabPFN
 TEST_TRAIN_RATIO = 0.25  # 80/20 splits

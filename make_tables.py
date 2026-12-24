@@ -79,7 +79,8 @@ def table2():
     runs = [("TabPFN-3.5, PCs", "TabPFN_PCA"), ("TabPFN-3.5, thinned", "TabPFN_thin_cover"),
             ("TabPFN-3.5, hybrid", "TabPFN_hybrid100_cover"), ("TabPFN-3.5, all", "TabPFN_all_cover"),
             ("GBLUP, all", "GBLUP"), ("GBLUP, hybrid", "GBLUP_hybrid"), ("RKHS, all", "RKHS"),
-            ("RKHS, hybrid", "RKHS_hybrid"), ("ENet, all", "ENet"), ("ENet, hybrid", "ENet_hybrid")]
+            ("RKHS, hybrid", "RKHS_hybrid"), ("ENet, all", "ENet"), ("ENet, hybrid", "ENet_hybrid"),
+            ("GPFN, 100 PCs", "GPFN")]
     s5 = pd.read_csv(ROOT / "data" / "azodi2019_tableS5.csv")
     cols = [(sp, tr) for sp in ORDER if sp in LARGE for tr in sorted(s5[s5.Species == sp].Trait.unique())]
     vals = {(sp, tr): [mean_r(sp, run, tr) for _, run in runs] for sp, tr in cols}
@@ -102,7 +103,8 @@ def table2():
 def table3():
     """Soybean random splits and held-out families (rows: model and split design; columns: traits).
     The best value per trait within each design is in bold."""
-    models = [("GBLUP", "GBLUP"), ("RKHS", "RKHS"), ("ENet", "ENet"), ("TabPFN-3.5", "TabPFN")]
+    models = [("GBLUP", "GBLUP"), ("RKHS", "RKHS"), ("ENet", "ENet"), ("GPFN", "GPFN"),
+              ("GPFN-NAM", "GPFN_nam"), ("TabPFN-3.5", "TabPFN")]
     designs = [("random splits", ""), ("held-out families", "_family")]
     runs = [(f"{name}, {d}", run + suffix, suffix) for name, run in models for d, suffix in designs]
     traits = ["height", "R8", "yield"]
@@ -133,11 +135,12 @@ def table_s1():
             red = (lambda m: fmt(mean_r(sp, m, tr))) if large else (lambda m: "--")
             rows.append([NAME[sp], tr, fmt(tab), fmt(mean_r(sp, "GBLUP", tr)),
                          fmt(mean_r(sp, "RKHS", tr)), fmt(mean_r(sp, "ENet", tr)),
+                         fmt(mean_r(sp, "GPFN", tr)),
                          red("GBLUP_hybrid"), red("RKHS_hybrid"), red("ENet_hybrid"),
                          f"{best.r:.3f} ({best.Algorithm})", rank])
-    write("tableS1", ["Species", "Trait", "TabPFN-3.5", "GBLUP", "RKHS", "ENet", "GBLUP-hybrid",
+    write("tableS1", ["Species", "Trait", "TabPFN-3.5", "GBLUP", "RKHS", "ENet", "GPFN", "GBLUP-hybrid",
                       "RKHS-hybrid", "ENet-hybrid", "Best published", "TabPFN-3.5 rank of 19"],
-          rows, "llrrrrrrrlr")
+          rows, "llrrrrrrrrlr")
 
 
 if __name__ == "__main__":

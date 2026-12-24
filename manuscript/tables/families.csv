@@ -5,5 +5,9 @@ Model and design,Height,R8,Yield
 "RKHS, held-out families",0.135,0.063,0.365
 "ENet, random splits",0.359,0.391,0.645
 "ENet, held-out families",0.078*,0.051*,0.333
+"GPFN, random splits",0.393,0.401,0.615
+"GPFN, held-out families",0.081,0.058,0.350
+"GPFN-NAM, random splits",0.418,0.406,0.604
+"GPFN-NAM, held-out families",0.101,0.050,0.355
 "TabPFN-3.5, random splits",\textbf{0.511},\textbf{0.505},\textbf{0.677}
 "TabPFN-3.5, held-out families",0.099,\textbf{0.072},\textbf{0.382}

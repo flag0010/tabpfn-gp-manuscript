@@ -20,7 +20,8 @@ N_TRAIN = {"soy": 4011, "spruce": 1377, "switchgrass": 412, "sorghum": 361, "mai
            "rice": 262}
 MODEL = {"GBLUP": "GBLUP", "RKHS": "RKHS", "GBLUP_thin": "GBLUP-thin", "RKHS_thin": "RKHS-thin", "GBLUP_hybrid": "GBLUP-hybrid",
          "RKHS_hybrid": "RKHS-hybrid",
-         "ENet": "ENet", "ENet_hybrid": "ENet-hybrid"}
+         "ENet": "ENet", "ENet_hybrid": "ENet-hybrid",
+         "GPFN": "GPFN", "GPFN_nam": "GPFN-NAM"}
 # TabPFN's input per species (see tabpfn_holdout.py and compare_models.main_run)
 INPUT = {"soy": "raw markers", "spruce": "raw markers"}
 HYBRID = "PCs + thinned markers"
@@ -88,7 +89,7 @@ def main():
     ax.spines["bottom"].set_bounds(min(-0.08, d.ci_low.min()), max(0.10, d.ci_high.max()))
     ax.spines["bottom"].set_color(AXIS)
     ax.tick_params(axis="x", colors=TEXT_2, length=3)
-    ax.set_xlabel("Δ Pearson r (TabPFN-3.5 minus best comparison model)", color=TEXT, x=0.69)
+    ax.set_xlabel("Δ Pearson’s r (TabPFN-3.5 minus best comparison model)", color=TEXT, x=0.69)
     ax.text(-0.078, y - 0.1, "other model better", ha="left", va="center", color=TEXT_2,
             fontsize=7.5)
     ax.text(0.10, y - 0.1, "TabPFN-3.5 better", ha="right", va="center", color=TEXT_2, fontsize=7.5)
